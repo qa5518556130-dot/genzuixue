@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>跟誰學</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@300;400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;}
+:root{
+  --bg0:#0e1219;
+  --bg1:#151c28;
+  --bg2:#1a2232;
+  --bg3:#202a3e;
+  --border:#263040;
+  --border2:#2e3d55;
+  --gold:#c9a84c;
+  --gold2:#8a6a28;
+  --gold3:#f0d080;
+  --red:#e05555;
+  --green:#3fc87a;
+  --blue:#4a9ef5;
+  --cyan:#2dd4bf;
+  --text0:#eef0f5;
+  --text1:#9aaabf;
+  --text2:#5a6880;
+  --mono:'IBM Plex Mono',monospace;
+  --sans:'Noto Sans TC',sans-serif;
+}
+html,body{height:100%;background:var(--bg0);color:var(--text0);font-family:var(--sans);}
+
+/* TOPBAR */
+#topbar{
+  position:fixed;top:0;left:0;right:0;z-index:200;
+  height:64px;background:var(--bg1);
+  border-bottom:1px solid var(--border2);
+  display:flex;align-items:center;padding:0 24px;gap:16px;
+}
+#logo{font-family:var(--sans);font-size:24px;font-weight:600;color:var(--gold3);letter-spacing:4px;white-space:nowrap;}
+.vd{width:1px;height:22px;background:var(--border2);}
+#ticker-input{
+  font-family:var(--mono);font-size:14px;font-weight:500;
+  background:var(--bg2);border:1px solid var(--border2);
+  color:var(--text0);padding:6px 12px;border-radius:4px;
+  width:120px;text-transform:uppercase;letter-spacing:2px;
+  outline:none;transition:border-color .2s;
+}
+#ticker-input:focus{border-color:var(--gold);}
+#ticker-input::placeholder{color:var(--text2);font-size:11px;letter-spacing:1px;}
+#run-btn{
+  font-family:var(--mono);font-size:13px;font-weight:600;
+  background:var(--gold3);color:#070a0e;
+  border:none;padding:10px 22px;border-radius:4px;cursor:pointer;
+  letter-spacing:1px;white-space:nowrap;transition:all .15s;
+}
+#run-btn:hover{background:var(--gold3);}
+#run-btn:disabled{background:var(--gold2);cursor:not-allowed;opacity:.6;}
+#api-btn{display:none;}
+#api-status{display:none;}
+
+/* MAIN LAYOUT */
+#main{
+  margin-top:64px;
+  display:grid;
+  grid-template-columns:220px 1fr;
+  min-height:calc(100vh - 64px);
+}
+@media(max-width:768px){
+  #main{grid-template-columns:1fr;grid-template-rows:auto 1fr;}
+  #sidebar{flex-direction:row;overflow-x:auto;border-right:none;border-bottom:1px solid var(--border);}
+  #sidebar-inner{display:flex;flex-direction:row;padding:8px;gap:4px;min-width:max-content;}
+  .task-btn{flex-direction:row;padding:8px 12px;gap:8px;border-left:none;border-bottom:3px solid transparent;}
+  .task-btn.active{border-left:none;border-bottom:3px solid var(--gold);}
+  .task-meta{display:none;}
+  #topbar{flex-wrap:nowrap;}
+  #logo{font-size:16px;letter-spacing:2px;}
+}
+
+/* SIDEBAR */
+#sidebar{
+  background:var(--bg1);border-right:1px solid var(--border);
+  overflow-y:auto;
+}
+#sidebar-inner{padding:12px 8px;display:flex;flex-direction:column;gap:4px;}
+.task-btn{
+  display:flex;flex-direction:column;gap:3px;
+  padding:10px 12px;border-radius:6px;cursor:pointer;
+  border:1px solid transparent;border-left:3px solid transparent;
+  transition:all .15s;background:transparent;text-align:left;
+}
+.task-btn:hover{background:var(--bg2);border-color:var(--border);}
+.task-btn.active{
+  background:var(--bg2);
+  border-color:var(--border);border-left-color:var(--gold);
+}
+.task-num{font-family:var(--mono);font-size:9px;color:var(--text2);letter-spacing:1px;}
+.task-name{font-size:12px;font-weight:500;color:var(--text0);}
+.task-meta{font-size:10px;color:var(--text2);}
+.task-status{
+  font-family:var(--mono);font-size:9px;padding:2px 6px;border-radius:3px;
+  display:inline-block;margin-top:2px;letter-spacing:.5px;
+}
+.s-idle{color:var(--text2);background:transparent;}
+.s-run{color:var(--gold);background:rgba(201,168,76,.1);animation:blink .8s infinite;}
+.s-done{color:var(--green);background:rgba(63,200,122,.1);}
+.s-err{color:var(--red);background:rgba(224,85,85,.1);}
+@keyframes blink{0%,100%{opacity:1;}50%{opacity:.4;}}
+
+.sidebar-sep{height:1px;background:var(--border);margin:8px 0;}
+#progress-bar-wrap{padding:8px 12px 4px;}
+#progress-label{font-family:var(--mono);font-size:9px;color:var(--text2);margin-bottom:4px;}
+#progress-bar{height:2px;background:var(--border);border-radius:1px;overflow:hidden;}
+#progress-fill{height:100%;background:var(--gold);width:0%;transition:width .4s;}
+
+/* CONTENT */
+#content{display:flex;flex-direction:column;overflow:hidden;}
+#content-header{
+  padding:16px 20px 12px;
+  border-bottom:1px solid var(--border);
+  display:flex;align-items:center;justify-content:space-between;
+  flex-shrink:0;
+}
+#content-title{font-family:var(--mono);font-size:13px;color:var(--gold);letter-spacing:1px;}
+#rerun-btn{
+  font-family:var(--mono);font-size:10px;
+  background:transparent;border:1px solid var(--border2);
+  color:var(--text1);padding:5px 10px;border-radius:4px;
+  cursor:pointer;transition:all .15s;display:none;
+}
+#rerun-btn:hover{border-color:var(--gold);color:var(--gold);}
+#rerun-btn.show{display:block;}
+
+#output-area{flex:1;overflow-y:auto;padding:20px;}
+#output-area::-webkit-scrollbar{width:4px;}
+#output-area::-webkit-scrollbar-track{background:var(--bg1);}
+#output-area::-webkit-scrollbar-thumb{background:var(--border2);border-radius:2px;}
+
+/* STATES */
+#empty-state{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  height:100%;gap:12px;color:var(--text2);text-align:center;
+}
+#empty-state .es-logo{font-family:var(--mono);font-size:36px;color:var(--border2);}
+#empty-state .es-title{font-family:var(--mono);font-size:13px;color:var(--text1);letter-spacing:2px;}
+#empty-state .es-sub{font-size:12px;line-height:1.6;}
+#empty-state .es-hint{
+  font-family:var(--mono);font-size:10px;color:var(--border2);
+  border:1px solid var(--border);padding:8px 16px;border-radius:4px;
+}
+
+/* MARKDOWN CONTENT */
+.md-output{line-height:1.75;font-size:14px;color:var(--text0);}
+.md-output h1{font-family:var(--mono);font-size:15px;color:var(--gold);border-bottom:1px solid var(--border2);padding-bottom:8px;margin:20px 0 12px;letter-spacing:1px;}
+.md-output h2{font-family:var(--mono);font-size:13px;color:var(--cyan);margin:18px 0 8px;letter-spacing:.5px;}
+.md-output h3{font-size:13px;font-weight:600;color:var(--text0);margin:14px 0 6px;}
+.md-output p{margin:8px 0;color:var(--text1);}
+.md-output strong{color:var(--text0);font-weight:600;}
+.md-output em{color:var(--gold);font-style:normal;}
+.md-output ul,.md-output ol{padding-left:20px;margin:8px 0;}
+.md-output li{margin:4px 0;color:var(--text1);}
+.md-output code{font-family:var(--mono);font-size:12px;background:var(--bg3);color:var(--cyan);padding:2px 6px;border-radius:3px;}
+.md-output blockquote{border-left:3px solid var(--gold2);padding:8px 12px;margin:10px 0;background:var(--bg2);border-radius:0 4px 4px 0;}
+.md-output blockquote p{color:var(--text1);}
+.md-output hr{border:none;border-top:1px solid var(--border);margin:16px 0;}
+.md-output table{width:100%;border-collapse:collapse;margin:12px 0;font-size:13px;}
+.md-output th{background:var(--bg3);color:var(--gold);font-family:var(--mono);font-size:11px;padding:8px 12px;text-align:left;border:1px solid var(--border2);}
+.md-output td{padding:7px 12px;border:1px solid var(--border);color:var(--text1);}
+.md-output tr:hover td{background:var(--bg2);}
+
+/* STREAMING CURSOR */
+.cursor{display:inline-block;width:8px;height:14px;background:var(--gold);vertical-align:text-bottom;animation:blink .6s infinite;}
+
+/* SPECIAL COMPONENTS */
+#scorecard{
+  display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;
+  margin:16px 0;
+}
+.score-card{
+  background:var(--bg2);border:1px solid var(--border2);
+  border-radius:6px;padding:14px;text-align:center;
+}
+.score-label{font-family:var(--mono);font-size:9px;color:var(--text2);letter-spacing:1px;margin-bottom:6px;}
+.score-value{font-family:var(--mono);font-size:24px;font-weight:600;}
+.score-bull{color:var(--green);}
+.score-bear{color:var(--red);}
+.score-rating{font-size:14px;font-weight:600;}
+.rating-buy{color:var(--green);}
+.rating-hold{color:var(--gold);}
+.rating-sell{color:var(--red);}
+
+#valuation-chart-wrap{margin:16px 0;background:var(--bg2);border:1px solid var(--border);border-radius:6px;padding:16px;}
+#valuation-chart-wrap h3{font-family:var(--mono);font-size:11px;color:var(--text2);margin-bottom:12px;letter-spacing:1px;}
+#val-chart-canvas{max-height:200px;}
+
+/* TAG BADGES */
+.badge{display:inline-block;font-family:var(--mono);font-size:9px;padding:2px 7px;border-radius:3px;letter-spacing:.5px;margin:2px;}
+.badge-bull{background:rgba(63,200,122,.15);color:var(--green);border:1px solid rgba(63,200,122,.3);}
+.badge-bear{background:rgba(224,85,85,.15);color:var(--red);border:1px solid rgba(224,85,85,.3);}
+.badge-neutral{background:rgba(74,158,245,.15);color:var(--blue);border:1px solid rgba(74,158,245,.3);}
+
+/* MODAL */
+#modal-overlay{
+  display:none;position:fixed;inset:0;background:rgba(0,0,0,.75);
+  z-index:500;align-items:center;justify-content:center;
+}
+#modal-overlay.show{display:flex;}
+#modal{
+  background:var(--bg2);border:1px solid var(--border2);
+  border-radius:8px;padding:24px;width:400px;max-width:90vw;
+}
+#modal h2{font-family:var(--mono);font-size:12px;color:var(--gold);letter-spacing:2px;margin-bottom:16px;}
+#modal p{font-size:12px;color:var(--text1);line-height:1.6;margin-bottom:16px;}
+#modal a{color:var(--blue);text-decoration:none;}
+#api-key-input{
+  width:100%;font-family:var(--mono);font-size:12px;
+  background:var(--bg1);border:1px solid var(--border2);
+  color:var(--text0);padding:10px 12px;border-radius:4px;
+  outline:none;margin-bottom:8px;
+}
+#api-key-input:focus{border-color:var(--gold);}
+.modal-warn{font-family:var(--mono);font-size:9px;color:var(--text2);margin-bottom:12px;}
+.modal-btns{display:flex;gap:8px;justify-content:flex-end;}
+.btn-cancel{font-family:var(--mono);font-size:11px;background:transparent;border:1px solid var(--border2);color:var(--text1);padding:7px 14px;border-radius:4px;cursor:pointer;}
+.btn-save{font-family:var(--mono);font-size:11px;background:var(--gold3);color:#070a0e;border:none;padding:7px 14px;border-radius:4px;cursor:pointer;font-weight:600;}
+.btn-save:hover{background:var(--gold3);}
+
+/* ERROR */
+.error-box{background:rgba(224,85,85,.1);border:1px solid rgba(224,85,85,.3);border-radius:6px;padding:14px;margin:10px 0;}
+.error-box p{color:var(--red);font-family:var(--mono);font-size:12px;}
+
+/* TICKER BANNER */
+#ticker-bar{
+  height:28px;background:var(--bg1);border-bottom:1px solid var(--border);
+  display:flex;align-items:center;overflow:hidden;
+  font-family:var(--mono);font-size:10px;color:var(--text2);
+  flex-shrink:0;
+}
+.ticker-scroll{
+  display:flex;gap:24px;white-space:nowrap;
+  animation:scroll-left 30s linear infinite;padding-left:100%;
+}
+@keyframes scroll-left{from{transform:translateX(0);}to{transform:translateX(-50%);}}
+.t-up{color:var(--green);}
+.t-dn{color:var(--red);}
+</style>
+</head>
+<body>
+
+<!-- TOP BAR -->
+<div id="topbar">
+  <div id="logo">跟誰學</div>
+  <div class="vd"></div>
+  <input id="ticker-input" type="text" placeholder="輸入代號 e.g. 2330" maxlength="10" autocomplete="off" spellcheck="false">
+  <button id="run-btn" onclick="startAnalysis()">▶ 開始分析</button>
+
+</div>
+
+
+
+<!-- MAIN -->
+<div id="main">
+  <!-- SIDEBAR -->
+  <div id="sidebar">
+    <div id="sidebar-inner">
+      <div id="progress-bar-wrap">
+        <div id="progress-label">ANALYSIS PROGRESS</div>
+        <div id="progress-bar"><div id="progress-fill"></div></div>
+      </div>
+      <div class="sidebar-sep"></div>
+      <button class="task-btn active" onclick="switchTask(0)" id="tab-0">
+        <span class="task-num">TASK 01</span>
+        <span class="task-name">企業全貌</span>
+        <span class="task-meta">商業模式 · 靈魂人物</span>
+        <span class="task-status s-idle" id="status-0">PENDING</span>
+      </button>
+      <button class="task-btn" onclick="switchTask(1)" id="tab-1">
+        <span class="task-num">TASK 02</span>
+        <span class="task-name">產業風向</span>
+        <span class="task-meta">供應鏈 · 競爭格局</span>
+        <span class="task-status s-idle" id="status-1">PENDING</span>
+      </button>
+      <button class="task-btn" onclick="switchTask(2)" id="tab-2">
+        <span class="task-num">TASK 03</span>
+        <span class="task-name">做空風險</span>
+        <span class="task-meta">3大致命風險</span>
+        <span class="task-status s-idle" id="status-2">PENDING</span>
+      </button>
+      <button class="task-btn" onclick="switchTask(3)" id="tab-3">
+        <span class="task-num">TASK 04</span>
+        <span class="task-name">競爭力剖析</span>
+        <span class="task-meta">產品 · 護城河</span>
+        <span class="task-status s-idle" id="status-3">PENDING</span>
+      </button>
+      <button class="task-btn" onclick="switchTask(4)" id="tab-4">
+        <span class="task-num">TASK 05</span>
+        <span class="task-name">財務體檢</span>
+        <span class="task-meta">三率 · FCF · 庫存</span>
+        <span class="task-status s-idle" id="status-4">PENDING</span>
+      </button>
+      <button class="task-btn" onclick="switchTask(5)" id="tab-5">
+        <span class="task-num">TASK 06</span>
+        <span class="task-name">估值分析</span>
+        <span class="task-meta">目標價 · 三情境</span>
+        <span class="task-status s-idle" id="status-5">PENDING</span>
+      </button>
+      <button class="task-btn" onclick="switchTask(6)" id="tab-6">
+        <span class="task-num">TASK 07</span>
+        <span class="task-name">投資備忘錄</span>
+        <span class="task-meta">Bull/Bear · 操作建議</span>
+        <span class="task-status s-idle" id="status-6">PENDING</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- CONTENT -->
+  <div id="content">
+    <div id="ticker-bar">
+      <div class="ticker-scroll" id="ticker-scroll">
+        <span>台積電 <span class="t-up">▲ 2330</span></span>
+        <span>鴻海 <span class="t-dn">▼ 2317</span></span>
+        <span>NVIDIA <span class="t-up">▲ NVDA</span></span>
+        <span>APPLE <span class="t-up">▲ AAPL</span></span>
+        <span>TSMC <span class="t-up">▲ TSM</span></span>
+        <span>貿聯-KY <span class="t-dn">▼ 3665</span></span>
+        <span>聯發科 <span class="t-up">▲ 2454</span></span>
+        <span>S&P 500 <span class="t-up">▲ SPX</span></span>
+        <span>台積電 <span class="t-up">▲ 2330</span></span>
+        <span>鴻海 <span class="t-dn">▼ 2317</span></span>
+        <span>NVIDIA <span class="t-up">▲ NVDA</span></span>
+        <span>APPLE <span class="t-up">▲ AAPL</span></span>
+        <span>TSMC <span class="t-up">▲ TSM</span></span>
+        <span>貿聯-KY <span class="t-dn">▼ 3665</span></span>
+        <span>聯發科 <span class="t-up">▲ 2454</span></span>
+        <span>S&P 500 <span class="t-up">▲ SPX</span></span>
+      </div>
+    </div>
+    <div id="content-header">
+      <div id="content-title">SELECT A TICKER TO BEGIN ANALYSIS</div>
+      <button id="rerun-btn" onclick="rerunCurrent()">↺ 重新執行此任務</button>
+    </div>
+    <div id="output-area">
+      <div id="empty-state">
+        <div class="es-logo">◈</div>
+        <div class="es-title">跟誰學 · 全球股市研究終端</div>
+        <div class="es-sub">輸入任意股票代號<br>自動執行 7 大分析任務</div>
+        <div class="es-hint">台股: 2330 · 美股: NVDA · 港股: 0700.HK</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── STATE ──────────────────────────────────────────
+const state = {
+  apiKey: null,
+  ticker: '',
+  currentTask: 0,
+  running: false,
+  results: Array(7).fill(null),
+  chart: null
+};
+
+const TASK_NAMES = ['企業全貌','產業風向','做空風險','競爭力剖析','財務體檢','估值分析','投資備忘錄'];
+
+// ── OBFUSCATED PROMPTS ─────────────────────────────
+function gp(encoded) {
+  return decodeURIComponent(escape(atob(encoded)));
+}
+
+const P = {
+  sys: btoa(unescape(encodeURIComponent('你是高盛（Goldman Sachs）擁有 30年經驗的首席產業分析師。你的分析風格：產業分析確認趨勢風向、理清供應鏈玩家、分析廠商體質與基本面、給予專業估值分析。你對財報極度懷疑論、數據導向、屏除廢話。你的任務不是「摘要」，而是「挖掘」。找出管理層試圖隱藏的風險，以及尚未被市場定價的機會。請用繁體中文回答，語氣專業、犀利，像在寫給 buy side 基金經理人的內部備忘錄（Memo）。每個段落要有實質分析觀點，不要只陳述事實，要有立場與判斷。'))),
+
+  t: [
+    btoa(unescape(encodeURIComponent('任務：企業全貌深度分析。針對股票代號 {T}，請聯網搜尋最新資料並撰寫專業報告：\n\n## 【01】核心商業模式\n公司做什麼？怎麼賺錢？商業模式的護城河在哪？在產業鏈中扮演什麼角色？\n\n## 【02】靈魂人物分析\n創辦人/現任CEO背景故事與管理風格（狼性擴張/保守穩健/技術狂熱），這種風格如何具體影響企業文化與決策？請舉例說明。\n\n## 【03】產業鏈定位\n在上中下游供應鏈中的節點位置？大客戶集中度？主要競爭對手？\n\n## 【04】最新近況（過去6個月重大事件）\n請聯網搜尋並過濾雜訊，只列出3-5件會影響股價走勢的關鍵事件（如：法說會重點/大客戶動態/新廠/併購/監管）。每件事都要說明為何影響股價。\n\n請用犀利的分析師語氣撰寫，要有具體數字支撐，不要模稜兩可。'))),
+
+    btoa(unescape(encodeURIComponent('任務：產業風向與供應鏈深度分析。針對 {T} 所處產業，請聯網搜尋最新資料：\n\n## 【01】產業現況與趨勢\n目前產業週期位置（成長/高峰/衰退/復甦）？主要成長動能來源？市場規模與CAGR預估？\n\n## 【02】供應鏈完整地圖\n上游：原材料/設備供應商\n中游：{T} 自身定位與核心技術\n下游：客戶與終端應用\n{T} 在供應鏈中的議價能力（強/中/弱）？為什麼？\n\n## 【03】順風 vs 逆風評估\n公司目前是趨勢受惠端還是被衝擊端？請給出具體論據，不要廢話。\n\n## 【04】競爭格局\n主要競爭對手3-5家，各自的市佔率與差異化策略？{T} 相對競爭優勢在哪？\n\n## 【05】地緣政治風險評估\n生產基地分佈、主要銷售區域、關稅/貿易戰曝險程度（高/中/低）？\n\n數據導向，要有具體市場規模數字與成長率。'))),
+
+    btoa(unescape(encodeURIComponent('任務：做空機構視角——找出致命風險。換上做空機構的戰袍，針對 {T} 執行深度負面研究：\n\n請找出**3個**可能導致 {T} 2026年股價「崩盤」或「大幅不如預期」的具體致命風險。\n\n每個風險必須包含：\n\n**【風險 X：名稱】**\n- **具體證據**：從財報數字/法說會/產業數據中找出支撐這個風險的明確數字或跡象\n- **觸發條件**：什麼具體事件或數字變化會讓這個風險爆發？\n- **潛在衝擊**：保守估計此風險兌現對股價的下行影響（%）\n- **管理層如何掩蓋**：法說會上有哪些話術或避而不談的問題？\n\n要非常具體，不要空泛的廢話。這是給做空基金的私密備忘錄，要挖出市場還沒注意到的地雷。'))),
+
+    btoa(unescape(encodeURIComponent('任務：產品競爭力與營運深度剖析。針對 {T}，請聯網搜尋最新資料並分析以下5個維度，每個維度給出明確評級：\n\n## 【維度01】主力產品供需狀況\n核心產品市場供需（供不應求/均衡/供過於求）？訂單能見度多久？是否有長約保障？具體數字？評級：強/中/弱\n\n## 【維度02】新成長動能\n正在開發的新產品或即將開出的新產能？預計何時貢獻營收？金額規模估計？評級：強/中/弱\n\n## 【維度03】資本支出計畫\n最新Capex金額與方向？與前3年比較趨勢（擴張/持平/縮減）？這反映管理層對未來的信心程度？評級：積極/保守\n\n## 【維度04】護城河深度\n核心競爭優勢：技術專利/轉換成本/規模經濟/品牌/網路效應？競爭對手複製難度（高/中/低）？護城河正在加深還是被侵蝕？評級：強/中/弱\n\n## 【維度05】產銷地圖與風險\n生產基地國家分佈？主要銷售區域集中度？地緣政治風險曝露（美中/關稅）？評級：安全/需注意/高風險\n\n每個維度要有具體數字支撐，不要只給評級不給理由。'))),
+
+    btoa(unescape(encodeURIComponent('任務：財務健康度全面體檢。針對 {T} 最新公布的財報與月營收，請聯網搜尋最新數據：\n\n## 【01】獲利三率趨勢\n最新毛利率/營業利益率/淨利率數值？QoQ與YoY變化？是三率三升還是衰退？根本原因（產品組合/匯率/成本/ASP）？\n健康度評級：🟢健康 / 🟡警示 / 🔴危險\n\n## 【02】EPS與ROE表現\n最新季度EPS？年化ROE水準？與歷史均值及同業比較高還是低？\n\n## 【03】資產負債三個關鍵字\n- **庫存**：庫存週轉天數？是否異常高（>90天需警示）？存貨跌價損失風險？\n- **合約負債**：金額是否成長（=未來營收能見度）？\n- **負債比率**：財務槓桿是否過高？淨現金還是淨負債？\n\n## 【04】現金流真相測試\n自由現金流(FCF)是正數嗎？OCF vs 淨利潤差距大嗎？應收帳款週轉天數趨勢？這家公司是真的賺錢還是只是帳面獲利？\n\n## 【05】營收動能分析\n最新月份營收？MoM & YoY成長率？累計年增率趨勢（加速/持平/減速）？\n\n每個指標要給出數字，不要只說「表現良好」這種廢話。'))),
+
+    btoa(unescape(encodeURIComponent('任務：專業估值分析與目標價計算。針對 {T}，請聯網搜尋最新估值數據：\n\n## 【01】同業估值錨點\n列出3-5家可比公司目前的：Forward P/E、P/B、EV/EBITDA。計算同業平均值/中位數/高點/低點。\n\n## 【02】EPS共識預估\n搜尋主要外資機構（Morgan Stanley/Goldman Sachs/JPMorgan/UBS/花旗）對 {T} 2025E & 2026E EPS預估值。列出各機構預估與共識值。\n\n## 【03】三情境目標價計算\n請以下列格式輸出（必須包含此格式，我會解析）：\n\n===VALUATION_TABLE_START===\n| 情境 | 本益比假設 | EPS預估 | 目標價 | 現價漲跌幅 |\n|------|-----------|---------|--------|----------|\n| 悲觀（Burry防線） | XX倍 | XX | XX | -XX% |\n| 中性（法人共識） | XX倍 | XX | XX | +XX% |\n| 樂觀（瘋狂價） | XX倍 | XX | XX | +XX% |\n===VALUATION_TABLE_END===\n\n## 【04】分析師最終評級\n目前股價處於哪個區間？Upside/Downside %？你的評級（買進/持有/賣出）與理由？\n\n請搜尋最新股價作為現價基準。'))),
+
+    btoa(unescape(encodeURIComponent('任務：投資決策備忘錄（Investment Memo）——最終裁決。針對 {T}，整合所有分析，以避險基金經理人視角撰寫最終備忘錄：\n\n首先，請以下列格式輸出評分（必須包含，我會解析）：\n\n===SCORECARD_START===\nBULL_SCORE: XX\nBEAR_SCORE: XX\nOVERALL_RATING: 強力買進/買進/持有/賣出/強力賣出\n===SCORECARD_END===\n\n## 【利多因素 Bull Case】\n3個最看好的具體理由，每個必須有數字/時間點/可驗證的事件支撐。不要模糊說詞。\n\n## 【利空因素 Bear Case】\n3個最令人擔憂的具體風險。同樣要有數字和具體情境。\n\n## 【黑天鵝風險】\n1-2個市場尚未充分定價的尾部風險（Tail Risk）。要夠具體、夠出乎意料。\n\n## 【操作建議（Actionable Advice）】\n- **投資屬性**：這檔適合長線存股/波段操作/短線投機？明確給出理由。\n- **進場條件**：什麼具體條件成立才值得進場（股價/事件/數字）？\n- **關鍵觀察指標**：接下來必須緊盯的3個數字或事件（有明確的時間點）。\n- **停損條件**：什麼情況必須認錯出場？給出具體的停損線。\n\n這是最終裁決。要犀利、要有立場、不要模稜兩可。Buy side 基金經理人付你高薪要的是觀點，不是廢話。')))
+  ]
+};
+
+// ── API KEY MANAGED SERVER-SIDE ────────────────────
+// No client-side key needed
+
+// ── TASK MANAGEMENT ────────────────────────────────
+function switchTask(idx){
+  state.currentTask = idx;
+  document.querySelectorAll('.task-btn').forEach((b,i)=>b.classList.toggle('active',i===idx));
+  const titles = ['企業全貌 · Company Overview','產業風向 · Industry Analysis','做空風險 · Bear Case Risks','競爭力剖析 · Competitive Analysis','財務體檢 · Financial Health','估值分析 · Valuation','投資備忘錄 · Investment Memo'];
+  document.getElementById('content-title').textContent = `TASK ${String(idx+1).padStart(2,'0')} · ${titles[idx]}`;
+  renderTask(idx);
+  const rerunBtn = document.getElementById('rerun-btn');
+  rerunBtn.classList.toggle('show', state.results[idx] !== null && !state.running);
+}
+
+function renderTask(idx){
+  const area = document.getElementById('output-area');
+  const res = state.results[idx];
+  if(!res){
+    if(!state.running || state.currentTask !== idx){
+      area.innerHTML = `<div style="color:var(--text2);font-family:var(--mono);font-size:12px;padding:40px 0;text-align:center;">
+        TASK ${String(idx+1).padStart(2,'0')} · ${TASK_NAMES[idx]}<br><br>
+        <span style="color:var(--text2);font-size:11px;">等待執行中...</span>
+      </div>`;
+    }
+    return;
+  }
+  if(idx===5){renderValuation(res);}
+  else if(idx===6){renderMemo(res);}
+  else{area.innerHTML=`<div class="md-output">${parseMarkdown(res)}</div>`;}
+}
+
+// ── MARKDOWN PARSER ────────────────────────────────
+function parseMarkdown(text){
+  return text
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .replace(/===VALUATION_TABLE_START===([\s\S]*?)===VALUATION_TABLE_END===/g,'')
+    .replace(/===SCORECARD_START===([\s\S]*?)===SCORECARD_END===/g,'')
+    .replace(/^### (.+)$/gm,'<h3>$1</h3>')
+    .replace(/^## (.+)$/gm,'<h2>$1</h2>')
+    .replace(/^# (.+)$/gm,'<h1>$1</h1>')
+    .replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>')
+    .replace(/\*(.+?)\*/g,'<em>$1</em>')
+    .replace(/`([^`]+)`/g,'<code>$1</code>')
+    .replace(/^---$/gm,'<hr>')
+    .replace(/^> (.+)$/gm,'<blockquote><p>$1</p></blockquote>')
+    .replace(/^\| .+ \|$/gm, m => {
+      if(m.includes('---'))return '';
+      const cells=m.split('|').filter(c=>c.trim());
+      const tag=cells[0].trim()?'td':'th';
+      return '<tr>'+cells.map(c=>`<${tag}>${c.trim()}</${tag}>`).join('')+'</tr>';
+    })
+    .replace(/(<tr>.*<\/tr>\n?)+/g, m=>`<table>${m}</table>`)
+    .replace(/^- (.+)$/gm,'<li>$1</li>')
+    .replace(/(<li>.*<\/li>\n?)+/g, m=>`<ul>${m}</ul>`)
+    .replace(/^\d+\. (.+)$/gm,'<li>$1</li>')
+    .replace(/\n\n/g,'</p><p>')
+    .replace(/^(?!<[huptbl])(.+)$/gm,'<p>$1</p>')
+    .replace(/<p><\/p>/g,'')
+    .replace(/<p>(<[hultbr])/g,'$1')
+    .replace(/(<\/[hultbr][^>]*>)<\/p>/g,'$1');
+}
+
+// ── VALUATION RENDERER ─────────────────────────────
+function renderValuation(text){
+  const area = document.getElementById('output-area');
+  const tableMatch = text.match(/===VALUATION_TABLE_START===([\s\S]*?)===VALUATION_TABLE_END===/);
+  
+  let chartHtml = '';
+  let prices = [], labels = [];
+  if(tableMatch){
+    const rows = tableMatch[1].trim().split('\n').filter(r=>r.includes('|') && !r.includes('---') && !r.includes('情境'));
+    prices = rows.map(r=>{
+      const cells = r.split('|').map(c=>c.trim()).filter(Boolean);
+      if(cells.length>=4){
+        const priceStr = cells[3].replace(/[^0-9.]/g,'');
+        return parseFloat(priceStr)||0;
+      }return 0;
+    });
+    labels = ['悲觀\n(Burry防線)','中性\n(法人共識)','樂觀\n(瘋狂價)'];
+    
+    chartHtml = `<div id="valuation-chart-wrap">
+      <h3>目標價區間 · TARGET PRICE RANGE</h3>
+      <canvas id="val-chart-canvas" height="160"></canvas>
+    </div>`;
+  }
+
+  const cleanText = parseMarkdown(text);
+  area.innerHTML = `${chartHtml}<div class="md-output">${cleanText}</div>`;
+
+  if(prices.length>=3 && prices.some(p=>p>0)){
+    setTimeout(()=>{
+      const ctx = document.getElementById('val-chart-canvas');
+      if(!ctx) return;
+      if(state.chart){state.chart.destroy();}
+      const colors = ['rgba(224,85,85,.8)','rgba(201,168,76,.8)','rgba(63,200,122,.8)'];
+      const borderColors = ['#e05555','#c9a84c','#3fc87a'];
+      state.chart = new Chart(ctx,{
+        type:'bar',
+        data:{
+          labels:['悲觀（Burry防線）','中性（法人共識）','樂觀（瘋狂價）'],
+          datasets:[{
+            label:'目標價',
+            data:prices,
+            backgroundColor:colors,
+            borderColor:borderColors,
+            borderWidth:1,
+            borderRadius:3
+          }]
+        },
+        options:{
+          responsive:true,
+          maintainAspectRatio:false,
+          plugins:{legend:{display:false},tooltip:{callbacks:{label:ctx=>`目標價: ${ctx.raw}`}}},
+          scales:{
+            x:{ticks:{color:'#9aaabf',font:{size:11}},grid:{color:'#1e2a3a'}},
+            y:{ticks:{color:'#9aaabf',font:{size:11}},grid:{color:'#1e2a3a'}}
+          }
+        }
+      });
+    },100);
+  }
+}
+
+// ── MEMO RENDERER ──────────────────────────────────
+function renderMemo(text){
+  const area = document.getElementById('output-area');
+  const scMatch = text.match(/===SCORECARD_START===([\s\S]*?)===SCORECARD_END===/);
+  
+  let scorecardHtml = '';
+  if(scMatch){
+    const sc = scMatch[1];
+    const bull = (sc.match(/BULL_SCORE:\s*(\d+)/)||[])[1]||'--';
+    const bear = (sc.match(/BEAR_SCORE:\s*(\d+)/)||[])[1]||'--';
+    const rating = (sc.match(/OVERALL_RATING:\s*(.+)/)||[])[1]?.trim()||'持有';
+    
+    const ratingClass = rating.includes('買進')?'rating-buy':rating.includes('賣出')?'rating-sell':'rating-hold';
+    scorecardHtml = `<div id="scorecard">
+      <div class="score-card">
+        <div class="score-label">BULL SCORE</div>
+        <div class="score-value score-bull">${bull}</div>
+        <div style="font-size:10px;color:var(--text2);margin-top:4px;">/ 100</div>
+      </div>
+      <div class="score-card">
+        <div class="score-label">BEAR SCORE</div>
+        <div class="score-value score-bear">${bear}</div>
+        <div style="font-size:10px;color:var(--text2);margin-top:4px;">/ 100</div>
+      </div>
+      <div class="score-card">
+        <div class="score-label">OVERALL RATING</div>
+        <div class="score-rating ${ratingClass}" style="margin-top:8px;">${rating}</div>
+      </div>
+    </div>`;
+  }
+  
+  const cleanText = parseMarkdown(text);
+  area.innerHTML = `${scorecardHtml}<div class="md-output">${cleanText}</div>`;
+}
+
+// Streaming version - calls backend proxy
+async function callAPIStream(taskIdx, ticker, onChunk){
+  const resp = await fetch('/api/chat',{
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({taskIndex: taskIdx, ticker: ticker})
+  });
+  
+  if(!resp.ok){
+    const err = await resp.json().catch(()=>({}));
+    throw new Error(err.error?.message || `API Error ${resp.status}`);
+  }
+  
+  const reader = resp.body.getReader();
+  const decoder = new TextDecoder();
+  let fullText = '';
+  
+  while(true){
+    const {done,value} = await reader.read();
+    if(done) break;
+    const chunk = decoder.decode(value,{stream:true});
+    const lines = chunk.split('\n');
+    for(const line of lines){
+      if(!line.startsWith('data:')) continue;
+      const data = line.slice(5).trim();
+      if(data==='[DONE]') break;
+      try{
+        const obj = JSON.parse(data);
+        if(obj.type==='content_block_delta' && obj.delta?.type==='text_delta'){
+          fullText += obj.delta.text;
+          onChunk(fullText);
+        }
+      }catch(e){}
+    }
+  }
+  return fullText;
+}
+
+// ── ANALYSIS RUNNER ────────────────────────────────
+function setStatus(idx, status){
+  const el = document.getElementById(`status-${idx}`);
+  if(!el) return;
+  const map = {idle:'s-idle',run:'s-run',done:'s-done',err:'s-err'};
+  const labels = {idle:'PENDING',run:'RUNNING...',done:'DONE ✓',err:'ERROR ✗'};
+  el.className = `task-status ${map[status]}`;
+  el.textContent = labels[status];
+}
+
+function updateProgress(done){
+  const pct = Math.round((done/7)*100);
+  document.getElementById('progress-fill').style.width = pct+'%';
+  document.getElementById('progress-label').textContent = `PROGRESS · ${done}/7 TASKS`;
+}
+
+async function startAnalysis(){
+  const ticker = document.getElementById('ticker-input').value.trim().toUpperCase();
+  if(!ticker){
+    document.getElementById('ticker-input').focus();
+    document.getElementById('ticker-input').style.borderColor='var(--red)';
+    setTimeout(()=>document.getElementById('ticker-input').style.borderColor='',1500);
+    return;
+  }
+  // API key handled server-side
+  
+  state.ticker = ticker;
+  state.running = true;
+  state.results = Array(7).fill(null);
+  
+  document.getElementById('run-btn').disabled = true;
+  document.getElementById('run-btn').textContent = '⏳ 分析中...';
+  document.getElementById('empty-state')?.remove();
+  document.getElementById('rerun-btn').classList.remove('show');
+  
+  for(let i=0;i<7;i++) setStatus(i,'idle');
+  updateProgress(0);
+  
+  // Switch to task 0
+  switchTask(0);
+  
+  for(let i=0;i<7;i++){
+    setStatus(i,'run');
+    
+    // Prepare streaming display area
+    if(state.currentTask===i){
+      const area = document.getElementById('output-area');
+      area.innerHTML = `<div class="md-output" id="stream-${i}"></div>`;
+    }
+    
+    try{
+      const result = await callAPIStream(i, ticker, (text)=>{
+        state.results[i] = text;
+        if(state.currentTask===i){
+          const el = document.getElementById(`stream-${i}`);
+          if(el){
+            el.innerHTML = parseMarkdown(text)+'<span class="cursor"></span>';
+            const area = document.getElementById('output-area');
+            area.scrollTop = area.scrollHeight;
+          }
+        }
+      });
+      
+      state.results[i] = result;
+      setStatus(i,'done');
+      updateProgress(i+1);
+      
+      if(state.currentTask===i){
+        renderTask(i);
+      }
+      
+      // Auto switch to next task
+      if(i<6 && state.currentTask===i){
+        switchTask(i+1);
+      }
+      
+    }catch(err){
+      setStatus(i,'err');
+      state.results[i] = `**分析執行失敗**\n\n錯誤訊息：${err.message}\n\n請檢查：\n- API Key 是否正確\n- 網路連線是否正常\n- API 額度是否足夠`;
+      if(state.currentTask===i) renderTask(i);
+      // Continue to next task even on error
+    }
+  }
+  
+  state.running = false;
+  document.getElementById('run-btn').disabled = false;
+  document.getElementById('run-btn').textContent = '▶ 重新分析';
+  document.getElementById('rerun-btn').classList.add('show');
+}
+
+async function rerunCurrent(){
+  const idx = state.currentTask;
+  if(!state.ticker) return;
+  
+  state.running = true;
+  document.getElementById('rerun-btn').classList.remove('show');
+  setStatus(idx,'run');
+  
+  const area = document.getElementById('output-area');
+  area.innerHTML = `<div class="md-output" id="stream-${idx}"></div>`;
+  
+  try{
+    const result = await callAPIStream(idx, state.ticker, (text)=>{
+      state.results[idx] = text;
+      const el = document.getElementById(`stream-${idx}`);
+      if(el){
+        el.innerHTML = parseMarkdown(text)+'<span class="cursor"></span>';
+        area.scrollTop = area.scrollHeight;
+      }
+    });
+    state.results[idx] = result;
+    setStatus(idx,'done');
+    renderTask(idx);
+  }catch(err){
+    setStatus(idx,'err');
+    state.results[idx] = `**重新執行失敗**\n\n${err.message}`;
+    renderTask(idx);
+  }
+  
+  state.running = false;
+  document.getElementById('rerun-btn').classList.add('show');
+}
+
+// Enter key support
+document.getElementById('ticker-input').addEventListener('keydown', e=>{
+  if(e.key==='Enter') startAnalysis();
+});
+</script>
+</body>
+</html>
